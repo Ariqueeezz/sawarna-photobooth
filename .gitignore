@@ -1,0 +1,8 @@
+# Foto & GIF hasil photobooth (privasi pengunjung) — jangan di-commit
+hasil/*
+!hasil/.gitkeep
+
+# Konfigurasi lokal
+.claude/
+node_modules/
+*.log

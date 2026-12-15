@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photobooth Sawarna</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bg-waves"></div>
+
+<!-- 1. LAYAR AWAL -->
+<section id="scr-home" class="screen active">
+  <img src="assets/logo-badge.png" class="home-logo" alt="Sawarna">
+  <h1 class="home-title">Photobooth</h1>
+  <p class="home-sub">Pantai Sawarna · Lebak, Banten</p>
+  <div class="home-btns">
+    <button class="btn big" id="btn-start">📸 Mulai Foto</button>
+  </div>
+  <p class="hint-small">📸 Foto + 🔁 GIF Boomerang otomatis · 📱 Download lewat QR</p>
+  <p class="hint">Tekan <kbd>Spasi</kbd> / <kbd>Enter</kbd> untuk mulai</p>
+</section>
+
+<!-- 2. PILIH TEMPLATE -->
+<section id="scr-template" class="screen">
+  <header class="bar">
+    <button class="btn ghost" data-go="home">← Kembali</button>
+    <h2>Pilih Frame</h2>
+    <span></span>
+  </header>
+  <div id="tpl-grid" class="tpl-grid"></div>
+</section>
+
+<!-- 3. AMBIL FOTO -->
+<section id="scr-capture" class="screen">
+  <header class="bar">
+    <button class="btn ghost" id="btn-cap-back">← Ganti Frame</button>
+    <h2 id="cap-title">Foto 1 / 3</h2>
+    <div class="bar-right">
+      <select id="sel-camera" title="Pilih kamera"></select>
+      <select id="sel-timer" title="Hitung mundur">
+        <option value="3">⏱ 3 detik</option>
+        <option value="5" selected>⏱ 5 detik</option>
+        <option value="10">⏱ 10 detik</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="cap-main">
+    <div class="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="gl"></canvas>
+        <div id="guide"></div>
+        <div id="countdown"></div>
+        <div id="flash"></div>
+        <div id="rec" hidden><i></i> REC GIF</div>
+        <div id="cam-error" hidden>
+          <p>📷 Kamera belum bisa diakses.</p>
+          <small>Izinkan akses kamera di browser, pastikan webcam terpasang &amp; tidak dipakai aplikasi lain.</small>
+          <button class="btn" id="btn-retry-cam">Coba Lagi</button>
+        </div>
+      </div>
+      <div class="shoot-row">
+        <button class="btn shoot" id="btn-shoot">● Jepret</button>
+        <button class="btn ghost" id="btn-auto" title="Ambil semua foto otomatis berurutan">⟳ Auto semua</button>
+      </div>
+    </div>
+
+    <aside class="side">
+      <h3>Background <span id="bg-status" class="bg-status"></span></h3>
+      <div class="bg-list" id="bg-list"></div>
+      <input type="file" id="bg-file" accept="image/*" hidden>
+      <h3>Efek Lucu</h3>
+      <div class="chips" id="fx-list"></div>
+      <h3>Filter Warna</h3>
+      <div class="chips" id="flt-list"></div>
+      <h3 class="photo-only">Hasil Jepretan</h3>
+      <div id="shots" class="shots photo-only"></div>
+      <label class="check"><input type="checkbox" id="chk-mirror" checked> Mirror (seperti cermin)</label>
+    </aside>
+  </div>
+</section>
+
+<!-- 4. HASIL -->
+<section id="scr-result" class="screen">
+  <header class="bar">
+    <button class="btn ghost" id="btn-res-back">← Foto Ulang</button>
+    <h2>Hasil Kamu! ✨</h2>
+    <span></span>
+  </header>
+  <div class="res-main">
+    <div class="res-canvas-wrap" id="res-wrap">
+      <canvas id="res"></canvas>
+      <div id="sticker-layer"></div>
+    </div>
+    <aside class="side">
+      <h3>Tempel Stiker</h3>
+      <p class="small">Klik stiker → geser di foto. Scroll / tombol ± untuk ukuran, klik dua kali untuk hapus.</p>
+      <div class="stickers" id="sticker-list"></div>
+      <div class="row">
+        <button class="btn ghost sm" id="st-minus">－</button>
+        <button class="btn ghost sm" id="st-rot">⟲ Putar</button>
+        <button class="btn ghost sm" id="st-plus">＋</button>
+        <button class="btn ghost sm" id="st-del">🗑</button>
+      </div>
+      <h3>GIF Boomerang</h3>
+      <div class="gif-prev"><img id="gif-thumb" alt="GIF"><span id="gif-status">Membuat GIF…</span></div>
+      <h3>Simpan &amp; Bagikan</h3>
+      <button class="btn qr" id="btn-qr">📱 Tampilkan QR Download</button>
+      <div class="row2">
+        <button class="btn ghost sm" id="btn-download">⬇ Gambar</button>
+        <button class="btn ghost sm" id="btn-download-gif" disabled>⬇ GIF</button>
+      </div>
+      <button class="btn" id="btn-print">🖨 Cetak</button>
+      <p id="save-msg" class="small"></p>
+      <button class="btn big done" id="btn-done">✔ Selesai</button>
+    </aside>
+  </div>
+</section>
+
+<!-- QR DOWNLOAD -->
+<div id="qr-modal" hidden>
+  <div class="qr-box">
+    <h2>Scan untuk Download 📱</h2>
+    <p class="small">Buka kamera HP lalu arahkan ke QR. Di HP ada pilihan <b>Gambar</b> atau <b>GIF</b>.</p>
+    <div id="qr-wait"><div class="spinner dark"></div><p id="qr-wait-msg">Menyimpan…</p></div>
+    <canvas id="qr-canvas" hidden></canvas>
+    <p id="qr-url" class="qr-url"></p>
+    <p id="qr-warn" class="qr-warn" hidden></p>
+    <button class="btn" id="btn-qr-close">Tutup</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<img id="print-img" alt="">
+
+<script src="vendor/qrcode/qrcode.js"></script>
+<script src="templates.js"></script>
+<script src="effects.js"></script>
+<script src="backgrounds.js"></script>
+<script src="boomerang.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

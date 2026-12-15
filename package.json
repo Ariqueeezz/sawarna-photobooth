@@ -1,0 +1,7 @@
+{
+  "name": "photobooth-sawarna",
+  "version": "1.0.0",
+  "description": "Aplikasi photobooth lokal bertema Pantai Sawarna",
+  "scripts": { "start": "node server.js --open" },
+  "license": "MIT"
+}
