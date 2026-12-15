@@ -1,11 +1,13 @@
 // Server lokal Photobooth Sawarna — tanpa dependensi, cukup `node server.js`
-// HP yang terhubung ke Wi-Fi/hotspot yang sama bisa scan QR untuk download hasil.
+// HP pengunjung scan QR untuk download hasil:
+//  - lewat internet (Cloudflare Tunnel, kalau bin/cloudflared.exe ada & laptop online), atau
+//  - lewat Wi-Fi/hotspot yang sama dengan laptop (wifi.json → QR sambung Wi-Fi).
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { exec } = require('child_process');
+const { exec, spawn } = require('child_process');
 
 const PORT = process.env.PORT || 8080;
 const ROOT = path.join(__dirname, 'public');
@@ -18,7 +20,56 @@ const MIME = {
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json',
   '.wasm': 'application/wasm', '.tflite': 'application/octet-stream',
 };
-const ID_RE = /^sawarna-[a-z0-9]+-\d{8}-\d{6}-[a-f0-9]{6}$/;
+// id lama: 6 hex acak, id baru: 16 hex acak (aman walau link bisa dibuka dari internet)
+const ID_RE = /^sawarna-[a-z0-9]+-\d{8}-\d{6}-(?:[a-f0-9]{6}|[a-f0-9]{16})$/;
+const NO_TUNNEL = process.argv.includes('--no-tunnel') || process.env.TUNNEL === '0';
+
+// Wi-Fi/hotspot laptop untuk QR sambung Wi-Fi (opsional): wifi.json → {"ssid": "...", "password": "..."}
+function wifiConfig() {
+  try {
+    const w = JSON.parse(fs.readFileSync(path.join(__dirname, 'wifi.json'), 'utf8'));
+    if (w && typeof w.ssid === 'string' && w.ssid.trim()) return { ssid: w.ssid.trim(), password: String(w.password || '') };
+  } catch { /* tidak ada / tidak valid */ }
+  return null;
+}
+
+// ---- Cloudflare Tunnel (link publik https://xxx.trycloudflare.com) ----
+const tunnel = { url: null, status: 'off', proc: null, tries: 0 };
+function findCloudflared() {
+  const local = path.join(__dirname, 'bin', process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared');
+  return fs.existsSync(local) ? local : 'cloudflared'; // fallback: dari PATH
+}
+function startTunnel() {
+  if (NO_TUNNEL) return;
+  tunnel.status = 'starting'; tunnel.url = null;
+  let proc;
+  try {
+    proc = spawn(findCloudflared(), ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`], { windowsHide: true });
+  } catch { tunnel.status = 'missing'; return; }
+  tunnel.proc = proc;
+  const onData = (buf) => {
+    const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(buf.toString());
+    if (m && !tunnel.url) {
+      tunnel.url = m[0]; tunnel.status = 'on'; tunnel.tries = 0;
+      console.log(`  🌐 Link internet aktif: ${tunnel.url}  (QR bisa di-scan pakai kuota HP)`);
+    }
+  };
+  proc.stdout.on('data', onData); proc.stderr.on('data', onData);
+  proc.on('error', (e) => {
+    tunnel.status = e.code === 'ENOENT' ? 'missing' : 'error'; tunnel.url = null;
+    if (e.code === 'ENOENT') console.log('  ℹ cloudflared tidak ditemukan → QR hanya lewat Wi-Fi/hotspot. (taruh cloudflared.exe di folder bin/)');
+  });
+  proc.on('exit', () => {
+    if (tunnel.status === 'missing' || shuttingDown) return;
+    if (tunnel.url) console.log('  ⚠ Link internet terputus, mencoba lagi…');
+    tunnel.url = null; tunnel.status = 'error';
+    const wait = Math.min(60, 5 * ++tunnel.tries); // laptop offline? coba terus pelan-pelan
+    setTimeout(startTunnel, wait * 1000);
+  });
+}
+let shuttingDown = false;
+function shutdown() { shuttingDown = true; try { tunnel.proc && tunnel.proc.kill(); } catch {} process.exit(0); }
+process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
 
 function stamp() {
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
@@ -78,7 +129,7 @@ h1{font-family:Pacifico;font-weight:400;color:#fff;text-shadow:0 3px 0 #3f78b8;m
 [hidden]{display:none!important}
 </style></head><body><div class="wrap">
 <img class="logo" src="/assets/logo.png" alt="Sawarna"><h1>Foto Kamu!</h1>
-${hasJpg && hasGif ? '<div class="tabs"><button class="on" data-t="jpg">📸 Gambar</button><button data-t="gif">🔁 GIF</button></div>' : ''}
+${hasJpg && hasGif ? '<div class="tabs"><button class="on" data-t="jpg">📸 Gambar</button><button data-t="gif">🎞 GIF</button></div>' : ''}
 ${hasJpg ? `<div class="pane" id="p-jpg"><div class="card"><img src="/hasil/${id}.jpg" alt="Foto"></div><a class="dl" href="/hasil/${id}.jpg?dl=1" download>⬇ Download Gambar</a></div>` : ''}
 ${hasGif ? `<div class="pane" id="p-gif" ${hasJpg ? 'hidden' : ''}><div class="card"><img src="/hasil/${id}.gif" alt="GIF"></div><a class="dl" href="/hasil/${id}.gif?dl=1" download>⬇ Download GIF</a></div>` : ''}
 <p class="hint">Kalau tombol download tidak jalan, tekan lama gambarnya lalu pilih "Simpan gambar".</p>
@@ -93,10 +144,21 @@ const server = http.createServer(async (req, res) => {
   let p;
   try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
 
+  // Dari internet (lewat tunnel) hanya boleh buka halaman download & file pendukungnya.
+  // Aplikasi photobooth & API simpan tetap khusus laptop/jaringan lokal.
+  if (req.headers['cf-connecting-ip'] || req.headers['cf-ray']) {
+    const ok = req.method === 'GET' && (p.startsWith('/d/') || p.startsWith('/hasil/') || p.startsWith('/assets/') || p === '/favicon.ico');
+    if (!ok) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Tidak ditemukan'); }
+  }
+
   // Alamat untuk QR
   if (req.method === 'GET' && p === '/api/info') {
     const ips = lanAddresses();
-    return json(res, 200, { port: PORT, ips, base: ips[0] ? `http://${ips[0]}:${PORT}` : null });
+    const lan = ips[0] ? `http://${ips[0]}:${PORT}` : null;
+    return json(res, 200, {
+      port: PORT, ips, lan, tunnel: tunnel.url, tunnelStatus: tunnel.status,
+      base: tunnel.url || lan, wifi: wifiConfig(),
+    });
   }
 
   // Simpan satu sesi (gambar + GIF) → id untuk QR
@@ -105,7 +167,7 @@ const server = http.createServer(async (req, res) => {
       const body = JSON.parse(await readBody(req));
       if (!body.image && !body.gif) throw new Error('tidak ada file');
       const tpl = String(body.template || 'foto').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20) || 'foto';
-      const id = `sawarna-${tpl}-${stamp()}-${crypto.randomBytes(3).toString('hex')}`;
+      const id = `sawarna-${tpl}-${stamp()}-${crypto.randomBytes(8).toString('hex')}`;
       if (body.image) fs.writeFileSync(path.join(OUT, id + '.jpg'), decodeData(body.image, ['jpeg']));
       if (body.gif) fs.writeFileSync(path.join(OUT, id + '.gif'), decodeData(body.gif, ['gif']));
       console.log('Tersimpan:', id, body.gif ? '(+GIF)' : '');
@@ -149,7 +211,12 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`\n  Photobooth Sawarna jalan di ${url}`);
   const ips = lanAddresses();
   if (ips.length) console.log(`  Untuk HP (Wi-Fi/hotspot yang sama): http://${ips[0]}:${PORT}`);
-  else console.log('  ⚠ Laptop belum terhubung Wi-Fi/hotspot, QR download belum bisa dipakai HP.');
+  else console.log('  ⚠ Laptop belum terhubung Wi-Fi/hotspot.');
+  const w = wifiConfig();
+  if (w) console.log(`  📶 QR Wi-Fi: ${w.ssid}`);
+  if (NO_TUNNEL) console.log('  ℹ Link internet dimatikan (--no-tunnel).');
+  else console.log('  🌐 Menyiapkan link internet (Cloudflare Tunnel)…');
   console.log(`  Hasil foto disimpan di: ${OUT}\n  Tekan Ctrl+C untuk berhenti.\n`);
   if (process.argv.includes('--open')) exec(`start "" "${url}"`);
+  startTunnel();
 });

@@ -17,7 +17,7 @@
   <div class="home-btns">
     <button class="btn big" id="btn-start">📸 Mulai Foto</button>
   </div>
-  <p class="hint-small">📸 Foto + 🔁 GIF Boomerang otomatis · 📱 Download lewat QR</p>
+  <p class="hint-small">📸 Foto + 🎞 GIF 5 detik otomatis · 📱 Download lewat QR</p>
   <p class="hint">Tekan <kbd>Spasi</kbd> / <kbd>Enter</kbd> untuk mulai</p>
 </section>
 
@@ -103,7 +103,7 @@
         <button class="btn ghost sm" id="st-plus">＋</button>
         <button class="btn ghost sm" id="st-del">🗑</button>
       </div>
-      <h3>GIF Boomerang</h3>
+      <h3>GIF Rekaman</h3>
       <div class="gif-prev"><img id="gif-thumb" alt="GIF"><span id="gif-status">Membuat GIF…</span></div>
       <h3>Simpan &amp; Bagikan</h3>
       <button class="btn qr" id="btn-qr">📱 Tampilkan QR Download</button>
@@ -122,9 +122,15 @@
 <div id="qr-modal" hidden>
   <div class="qr-box">
     <h2>Scan untuk Download 📱</h2>
-    <p class="small">Buka kamera HP lalu arahkan ke QR. Di HP ada pilihan <b>Gambar</b> atau <b>GIF</b>.</p>
+    <div id="qr-mode" class="qr-mode" hidden>
+      <button data-m="net">🌐 Internet</button><button data-m="wifi">📶 Wi-Fi Laptop</button>
+    </div>
+    <p id="qr-hint" class="small">Buka kamera HP lalu arahkan ke QR. Di HP ada pilihan <b>Gambar</b> atau <b>GIF</b>.</p>
     <div id="qr-wait"><div class="spinner dark"></div><p id="qr-wait-msg">Menyimpan…</p></div>
-    <canvas id="qr-canvas" hidden></canvas>
+    <div id="qr-codes" hidden>
+      <figure id="qr-wifi" hidden><canvas id="qr-canvas-wifi"></canvas><figcaption id="qr-wifi-cap"></figcaption></figure>
+      <figure id="qr-dl"><canvas id="qr-canvas"></canvas><figcaption id="qr-dl-cap"></figcaption></figure>
+    </div>
     <p id="qr-url" class="qr-url"></p>
     <p id="qr-warn" class="qr-warn" hidden></p>
     <button class="btn" id="btn-qr-close">Tutup</button>
@@ -138,7 +144,7 @@
 <script src="templates.js"></script>
 <script src="effects.js"></script>
 <script src="backgrounds.js"></script>
-<script src="boomerang.js"></script>
+<script src="gifclip.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

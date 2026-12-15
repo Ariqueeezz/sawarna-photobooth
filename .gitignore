@@ -6,3 +6,7 @@ hasil/*
 .claude/
 node_modules/
 *.log
+
+# Password Wi-Fi/hotspot lokal & binary cloudflared (unduh sendiri, lihat README)
+wifi.json
+bin/*.exe

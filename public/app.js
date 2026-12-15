@@ -3,6 +3,7 @@ const $ = (s) => document.querySelector(s);
 const state = {
   tpl: null, photos: [], bursts: [], cur: 0, busy: false, auto: false,
   stream: null, renderer: null, stickers: [], sel: null,
+  qrMode: localStorage.getItem('qrMode') || 'net',
 };
 const video = document.createElement('video');
 video.muted = true; video.playsInline = true;
@@ -11,6 +12,7 @@ video.muted = true; video.playsInline = true;
 function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'scr-' + id));
   state.screen = id;
+  if (id === 'capture' || id === 'home') Clip.reset(); // rekaman lama tidak terbawa ke sesi lain
   if (id === 'capture') requestAnimationFrame(layoutGuide);
   if (id === 'result') requestAnimationFrame(layoutStickers);
 }
@@ -131,6 +133,7 @@ function loop() {
       try { const m = Seg.run(video); if (m) state.renderer.setMask(m.data, m.w, m.h); } catch (e) { console.error(e); }
     }
     state.renderer.render();
+    Clip.tick(state.renderer);
   }
   requestAnimationFrame(loop);
 }
@@ -228,15 +231,14 @@ async function countdown(sec, onLast) {
 
 async function shootOne() {
   if (!state.renderer || !video.videoWidth) { toast('Kamera belum siap'); return false; }
-  // detik terakhir hitung mundur: rekam burst untuk GIF boomerang
-  let burst = null;
-  await countdown(+$('#sel-timer').value, () => {
-    burst = sleep(150).then(() => { $('#rec').hidden = false; return Boom.record(state.renderer); }).catch((e) => { console.error(e); return null; });
-  });
-  const frames = burst ? await burst : null;
-  $('#rec').hidden = true;
+  // rekaman 5 detik terakhir sebelum jepret dipakai untuk GIF
+  $('#rec').hidden = false;
+  await countdown(+$('#sel-timer').value);
   shutter();
   const snap = state.renderer.snapshot();
+  let frames = null;
+  try { frames = Clip.take(); } catch (e) { console.error(e); }
+  $('#rec').hidden = true;
   const f = $('#flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
   state.photos[state.cur] = snap;
   state.bursts[state.cur] = frames;
@@ -273,7 +275,7 @@ function goResult() {
 }
 $('#btn-res-back').onclick = () => { state.cur = 0; state.photos.fill(null); state.bursts = []; updateShots(); show('capture'); };
 
-// GIF boomerang dibuat di latar belakang saat layar hasil tampil
+// GIF rekaman dibuat di latar belakang saat layar hasil tampil
 // GIF memakai frame template yang sama dengan foto (plus stiker)
 const stickerSig = () => JSON.stringify(state.stickers.map((s) => [s.x, s.y, s.size, s.rot, STICKERS.indexOf(s.st)]));
 function drawStickers(ctx, list = state.stickers) {
@@ -290,7 +292,7 @@ async function makeGif() {
   $('#gif-thumb').removeAttribute('src'); $('#btn-download-gif').disabled = true;
   const st = $('#gif-status'); st.textContent = 'Membuat GIF… 0%';
   try {
-    const blob = await Boom.encode(state.tpl, state.bursts, state.photos, (ctx) => drawStickers(ctx, stk), (p) => { if (state.gifJob === job) st.textContent = `Membuat GIF… ${Math.round(p * 100)}%`; });
+    const blob = await Clip.encode(state.tpl, state.bursts, state.photos, (ctx) => drawStickers(ctx, stk), (p) => { if (state.gifJob === job) st.textContent = `Membuat GIF… ${Math.round(p * 100)}%`; });
     if (state.gifJob !== job) return;
     state.gifBlob = blob; state.gifUrl = URL.createObjectURL(blob);
     $('#gif-thumb').src = state.gifUrl; $('#btn-download-gif').disabled = false;
@@ -361,7 +363,7 @@ function downloadUrl(href, name) { const a = document.createElement('a'); a.href
 const blobToDataUrl = (b) => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 
 $('#btn-download').onclick = () => downloadUrl(finalImage(), `sawarna-${state.tpl.id}-${stamp()}.jpg`);
-$('#btn-download-gif').onclick = async () => { await ensureGif(); if (state.gifUrl) downloadUrl(state.gifUrl, `sawarna-${state.tpl.id}-boomerang-${stamp()}.gif`); };
+$('#btn-download-gif').onclick = async () => { await ensureGif(); if (state.gifUrl) downloadUrl(state.gifUrl, `sawarna-${state.tpl.id}-gif-${stamp()}.gif`); };
 
 // Simpan gambar + GIF ke laptop (folder hasil) lalu tampilkan QR
 async function saveSession() {
@@ -377,27 +379,72 @@ async function saveSession() {
   return state.saved;
 }
 
+function drawQR(cv, text) {
+  const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), cell = 10, pad = 4 * cell;
+  cv.width = cv.height = n * cell + pad * 2;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#102a46';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) x.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+}
+// Format standar QR Wi-Fi (dibaca kamera Android & iPhone)
+const wifiEsc = (v) => v.replace(/([\;,:"])/g, '\\$1');
+const wifiText = (w) => w.password ? `WIFI:T:WPA;S:${wifiEsc(w.ssid)};P:${wifiEsc(w.password)};;` : `WIFI:T:nopass;S:${wifiEsc(w.ssid)};;`;
+const escHtml = (v) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let qrCtx = null; // { saved, info }
+function renderQR() {
+  const { saved, info } = qrCtx;
+  const hasNet = !!info.tunnel, mode = hasNet && state.qrMode !== 'wifi' ? 'net' : 'wifi';
+  $('#qr-mode').hidden = !hasNet;
+  document.querySelectorAll('#qr-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+  const warn = (t) => { $('#qr-warn').hidden = !t; $('#qr-warn').textContent = t || ''; };
+
+  let base, wifi = null;
+  if (mode === 'net') {
+    base = info.tunnel;
+    $('#qr-hint').innerHTML = 'Scan pakai kamera HP, <b>pakai kuota/internet apa saja</b>. Di HP ada pilihan <b>Gambar</b> atau <b>GIF</b>.';
+    warn('');
+  } else {
+    base = info.lan || location.origin; wifi = info.wifi;
+    $('#qr-hint').innerHTML = wifi
+      ? 'Tanpa internet: <b>scan QR 1</b> untuk sambung ke Wi-Fi laptop, lalu <b>scan QR 2</b> untuk download.'
+      : 'HP harus tersambung ke <b>Wi-Fi/hotspot yang sama</b> dengan laptop. Di HP ada pilihan <b>Gambar</b> atau <b>GIF</b>.';
+    if (!info.lan) warn('⚠ Laptop belum terhubung Wi-Fi/hotspot. Sambungkan laptop & HP ke jaringan yang sama, lalu buka QR lagi.');
+    else if (!hasNet && info.tunnelStatus === 'starting') warn('ℹ Link internet sedang disiapkan… tutup lalu buka QR lagi sebentar lagi.');
+    else warn('');
+  }
+  const url = base + saved.path;
+  $('#qr-wifi').hidden = !wifi;
+  $('.qr-box').classList.toggle('two', !!wifi);
+  if (wifi) {
+    drawQR($('#qr-canvas-wifi'), wifiText(wifi));
+    $('#qr-wifi-cap').innerHTML = `1. Sambung Wi-Fi <b>${escHtml(wifi.ssid)}</b>` + (wifi.password ? `<small>Password: ${escHtml(wifi.password)}</small>` : '');
+    $('#qr-dl-cap').innerHTML = '2. Download foto &amp; GIF';
+  } else $('#qr-dl-cap').innerHTML = '';
+  drawQR($('#qr-canvas'), url);
+  $('#qr-url').textContent = url;
+}
+
 async function showQR() {
-  const m = $('#qr-modal'), cv = $('#qr-canvas');
-  m.hidden = false; cv.hidden = true; $('#qr-wait').hidden = false; $('#qr-url').textContent = ''; $('#qr-warn').hidden = true;
+  const m = $('#qr-modal');
+  m.hidden = false; $('#qr-codes').hidden = true; $('#qr-mode').hidden = true; $('#qr-wait').hidden = false;
+  $('#qr-url').textContent = ''; $('#qr-warn').hidden = true; $('.qr-box').classList.remove('two');
   try {
     const saved = await saveSession();
-    let base = null;
-    try { base = (await (await fetch('/api/info')).json()).base; } catch (e) { /* abaikan */ }
-    const url = (base || location.origin) + saved.path;
-    if (!base) { $('#qr-warn').hidden = false; $('#qr-warn').textContent = '⚠ Laptop belum terhubung Wi-Fi/hotspot. Sambungkan laptop & HP ke jaringan yang sama, lalu buka QR lagi.'; }
-    const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
-    const n = qr.getModuleCount(), cell = 10, pad = 4 * cell;
-    cv.width = cv.height = n * cell + pad * 2;
-    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#102a46';
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) x.fillRect(pad + c * cell, pad + r * cell, cell, cell);
-    $('#qr-wait').hidden = true; cv.hidden = false; $('#qr-url').textContent = url;
+    let info = {};
+    try { info = await (await fetch('/api/info')).json(); } catch (e) { /* abaikan */ }
+    qrCtx = { saved, info };
+    renderQR();
+    $('#qr-wait').hidden = true; $('#qr-codes').hidden = false;
     $('#save-msg').textContent = '✅ Tersimpan di folder hasil/ (' + saved.id + ')';
   } catch (e) {
     console.error(e); $('#qr-wait').hidden = true; $('#qr-warn').hidden = false;
     $('#qr-warn').textContent = '⚠ Gagal menyimpan: ' + e.message + '. Pastikan server (start.bat) sedang jalan.';
   }
 }
+document.querySelectorAll('#qr-mode button').forEach((b) => b.onclick = () => {
+  state.qrMode = b.dataset.m; localStorage.setItem('qrMode', b.dataset.m); if (qrCtx) renderQR();
+});
 $('#btn-qr').onclick = showQR;
 $('#btn-qr-close').onclick = () => { $('#qr-modal').hidden = true; };
 $('#btn-print').onclick = () => {
