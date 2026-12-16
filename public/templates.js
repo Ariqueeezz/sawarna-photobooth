@@ -310,6 +310,160 @@ function placeholderPhoto(w, h, hue = 0) {
 
 // ------------------------------- TEMPLATE -------------------------------
 // slot: {x,y,w,h, i: indeks foto, rot: derajat, r: radius sudut}
+// ------------------------- HELPER DOODLE (garis tangan) -------------------------
+const D = {
+  rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); },
+  // garis bergelombang kecil seperti digambar tangan
+  line(ctx, x1, y1, x2, y2, j, r, move = true) {
+    const L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(2, Math.round(L / 40));
+    if (move) { ctx.beginPath(); ctx.moveTo(x1 + (r() - 0.5) * j, y1 + (r() - 0.5) * j); }
+    for (let i = 1; i <= n; i++) { const t = i / n; ctx.lineTo(x1 + (x2 - x1) * t + (r() - 0.5) * j, y1 + (y2 - y1) * t + (r() - 0.5) * j); }
+    if (move) ctx.stroke();
+  },
+  rect(ctx, x, y, w, h, j, r) {
+    ctx.beginPath(); ctx.moveTo(x - 4, y + (r() - 0.5) * j);
+    D.line(ctx, x - 4, y, x + w + 3, y, j, r, false); ctx.moveTo(x + w, y - 3);
+    D.line(ctx, x + w, y - 3, x + w, y + h + 4, j, r, false); ctx.moveTo(x + w + 4, y + h);
+    D.line(ctx, x + w + 4, y + h, x - 3, y + h, j, r, false); ctx.moveTo(x, y + h + 3);
+    D.line(ctx, x, y + h + 3, x, y - 4, j, r, false); ctx.stroke();
+  },
+  circle(ctx, cx, cy, rad, j, r) {
+    ctx.beginPath();
+    const n = 36, off = r() * 6;
+    for (let i = 0; i <= n + 2; i++) { const a = off + (i / n) * Math.PI * 2, rr = rad + (r() - 0.5) * j; i ? ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  },
+  wave(ctx, x, y, w, amp, len) {
+    ctx.beginPath(); for (let i = 0; i <= w; i += 6) { const yy = y - Math.abs(Math.sin(i / len * Math.PI)) * amp; i ? ctx.lineTo(x + i, yy) : ctx.moveTo(x + i, yy); } ctx.stroke();
+  },
+  // huruf gelembung, tiap huruf sedikit miring
+  letters(ctx, s, cx, y, size, fill, ink, r, sw = 5) {
+    ctx.save(); ctx.font = `400 ${size}px "Archivo Black"`; ctx.lineJoin = 'round';
+    const ws = [...s].map((ch) => ctx.measureText(ch).width), tot = ws.reduce((a, b) => a + b, 0) - (s.length - 1) * size * 0.04;
+    let x = cx - tot / 2;
+    [...s].forEach((ch, i) => {
+      const a = (r() - 0.5) * 0.22, dy = (r() - 0.5) * size * 0.12;
+      ctx.save(); ctx.translate(x + ws[i] / 2, y + dy); ctx.rotate(a);
+      ctx.strokeStyle = ink; ctx.lineWidth = sw * 2; ctx.textAlign = 'center';
+      ctx.strokeText(ch, 0, 0); ctx.fillStyle = fill; ctx.fillText(ch, 0, 0);
+      ctx.restore(); x += ws[i] - size * 0.04;
+    });
+    ctx.restore();
+  },
+  badge(ctx, cx, cy, rad, lines, fill, ink, r, txt) {
+    ctx.save(); ctx.fillStyle = fill; ctx.strokeStyle = ink; ctx.lineWidth = 4;
+    D.circle(ctx, cx, cy, rad, 5, r); ctx.fill(); ctx.stroke();
+    lines.forEach((t, i) => H.text(ctx, t, cx, cy - 6 + i * 34 - (lines.length - 1) * 10, { font: '400 32px "Archivo Black"', color: txt || ink, align: 'center', maxW: rad * 1.6 }));
+    ctx.restore();
+  },
+  tag(ctx, x, y, t, align, fill, ink, r) {
+    ctx.save(); ctx.font = '400 40px "Bebas Neue"'; ctx.letterSpacing = '2px';
+    const w = ctx.measureText(t).width + 30, x0 = align === 'right' ? x - w : x;
+    ctx.fillStyle = fill; ctx.fillRect(x0, y - 38, w, 50); ctx.strokeStyle = ink; ctx.lineWidth = 4; D.rect(ctx, x0, y - 38, w, 50, 2.5, r);
+    ctx.fillStyle = ink; ctx.fillText(t, x0 + 15, y + 2); ctx.restore();
+  },
+  sandal(ctx, x, y, s, deg, color, ink, r) {
+    H.rot(ctx, x, y, deg, () => {
+      ctx.scale(s, s); ctx.lineWidth = 5; ctx.strokeStyle = ink; ctx.lineJoin = 'round';
+      ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(0, 0, 36, 70, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(0, 4, 26, 58, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-26, 0); ctx.quadraticCurveTo(-8, -40, 0, -42); ctx.quadraticCurveTo(8, -40, 26, 0); ctx.stroke();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(0, -42, 6, 0, 7); ctx.fill();
+    });
+  },
+  coconut(ctx, x, y, s, leaf, ink, r) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-10, 150); ctx.quadraticCurveTo(10, 60, -5, -20); ctx.stroke();
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(-8 + k * 1.5, 120 - k * 36); ctx.lineTo(8 + k * 1.5, 115 - k * 36); ctx.stroke(); }
+    const leaves = [-160, -120, -70, -25, 20];
+    for (const a of leaves) {
+      ctx.save(); ctx.translate(-5, -20); ctx.rotate(a * Math.PI / 180);
+      ctx.fillStyle = leaf; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(45, -35, 105, 0); ctx.quadraticCurveTo(50, 12, 0, 0); ctx.fill(); ctx.stroke();
+      for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(i * 20, -i * 2 + 2); ctx.lineTo(i * 20 + 8, -16 + i * 2); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.fillStyle = '#fff';
+    for (const [cx, cy] of [[-18, -8], [6, -2]]) { ctx.beginPath(); ctx.arc(cx, cy, 11, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+  },
+  cloud(ctx, cx, cy, rw, rh, r) {
+    ctx.beginPath();
+    const n = 11;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2, bump = 1.16 + r() * 0.06;
+      const p0 = [cx + Math.cos(a0) * rw, cy + Math.sin(a0) * rh], p1 = [cx + Math.cos(a1) * rw, cy + Math.sin(a1) * rh];
+      if (!i) ctx.moveTo(...p0);
+      ctx.quadraticCurveTo(cx + Math.cos(am) * rw * bump * 1.05, cy + Math.sin(am) * rh * bump * 1.1, ...p1);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  },
+  smiley(ctx, cx, cy, rad, fill, ink) {
+    ctx.save(); ctx.fillStyle = fill; ctx.strokeStyle = ink; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ink; for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(cx + d * rad * 0.32, cy - rad * 0.2, 4, 7, 0, 0, 7); ctx.fill(); }
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy + rad * 0.05, rad * 0.5, 0.25, Math.PI - 0.25); ctx.stroke(); ctx.restore();
+  },
+  head(ctx, x, y, s, hat, ink, r) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.strokeStyle = ink; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // wajah
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-95, -20); ctx.quadraticCurveTo(-100, 120, 0, 150); ctx.quadraticCurveTo(100, 120, 95, -20); ctx.fill(); ctx.stroke();
+    // kupluk
+    ctx.fillStyle = hat; ctx.beginPath(); ctx.moveTo(-108, -10); ctx.quadraticCurveTo(-110, -150, 0, -150); ctx.quadraticCurveTo(110, -150, 108, -10); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); H.rr(ctx, -112, -40, 224, 42, 10); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 3; for (let k = -90; k <= 90; k += 22) { ctx.beginPath(); ctx.moveTo(k, -36); ctx.lineTo(k, -4); ctx.stroke(); }
+    // kacamata bulat
+    ctx.lineWidth = 6; for (const d of [-1, 1]) { ctx.beginPath(); ctx.arc(d * 42, 40, 30, 0, 7); ctx.stroke(); ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(d * 42 + 4, 44, 7, 0, 7); ctx.fill(); }
+    ctx.beginPath(); ctx.moveTo(-12, 40); ctx.quadraticCurveTo(0, 32, 12, 40); ctx.stroke();
+    // senyum
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 92, 22, 0.3, Math.PI - 0.3); ctx.stroke();
+    ctx.restore();
+  },
+  burst(ctx, cx, cy, rw, rh, n, fill, ink, r) {
+    ctx.save(); ctx.fillStyle = fill; ctx.strokeStyle = ink; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.beginPath();
+    for (let i = 0; i < n * 2; i++) {
+      const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2, k = i % 2 ? 0.72 : 1 + (r() - 0.5) * 0.22;
+      const px = cx + Math.cos(a) * rw * k, py = cy + Math.sin(a) * rh * k; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  },
+  surfboard(ctx, x, y, s, deg, ink, r) {
+    H.rot(ctx, x, y, deg, () => {
+      ctx.scale(s, s); ctx.strokeStyle = ink; ctx.lineWidth = 5; ctx.fillStyle = '#161616';
+      ctx.beginPath(); ctx.ellipse(0, 0, 34, 120, 0, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -112); ctx.lineTo(0, 112); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-28, 40); ctx.lineTo(28, 30); ctx.moveTo(-30, 56); ctx.lineTo(30, 46); ctx.stroke();
+      ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-8, 100); ctx.lineTo(0, 132); ctx.lineTo(8, 100); ctx.stroke();
+    });
+  },
+  beachball(ctx, cx, cy, rad, ink, r) {
+    ctx.save(); ctx.strokeStyle = ink; ctx.lineWidth = 5; ctx.fillStyle = '#161616';
+    D.circle(ctx, cx, cy, rad, 3, r); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 3.5;
+    for (const k of [-0.55, 0, 0.55]) { ctx.beginPath(); ctx.ellipse(cx, cy, rad * Math.abs(k || 0.02), rad, 0, -Math.PI / 2, Math.PI / 2, k < 0); ctx.stroke(); }
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(cx, cy - rad, rad * 0.14, 0, 7); ctx.fill();
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(cx - rad * 0.4, cy - rad * 0.35, rad * (0.12 + k * 0.08), Math.PI * 1.1, Math.PI * 1.4); ctx.stroke(); }
+    ctx.restore();
+  },
+  // pemandangan Tanjung Layar dari garis kapur
+  sceneChalk(ctx, x, y, w, h, ink, r) {
+    ctx.save(); ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x + w * 0.55, y + h * 0.45, w * 0.16, Math.PI, 0); ctx.stroke();
+    for (let k = 0; k < 7; k++) { const a = Math.PI + (k + 0.5) * Math.PI / 7; ctx.beginPath(); ctx.moveTo(x + w * 0.55 + Math.cos(a) * w * 0.2, y + h * 0.45 + Math.sin(a) * w * 0.2); ctx.lineTo(x + w * 0.55 + Math.cos(a) * w * 0.27, y + h * 0.45 + Math.sin(a) * w * 0.27); ctx.stroke(); }
+    // dua batu karang
+    ctx.lineWidth = 5; ctx.fillStyle = '#161616';
+    const rock = (bx, bw, bh) => { ctx.beginPath(); ctx.moveTo(bx, y + h * 0.62); ctx.bezierCurveTo(bx + bw * 0.05, y + h * 0.62 - bh * 0.7, bx + bw * 0.25, y + h * 0.62 - bh, bx + bw * 0.5, y + h * 0.62 - bh); ctx.bezierCurveTo(bx + bw * 0.75, y + h * 0.62 - bh * 0.95, bx + bw * 0.8, y + h * 0.62 - bh * 0.4, bx + bw, y + h * 0.62); ctx.fill(); ctx.stroke(); };
+    rock(x + w * 0.12, w * 0.3, h * 0.42); rock(x + w * 0.45, w * 0.32, h * 0.26);
+    // garis-garis tekstur batu
+    ctx.lineWidth = 2.5; for (let k = 0; k < 6; k++) { const bx = x + w * (0.17 + r() * 0.2), by = y + h * (0.32 + r() * 0.25); ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 14, by + 8); ctx.stroke(); }
+    // ombak
+    ctx.lineWidth = 4;
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); for (let i = 0; i <= w; i += 6) { const yy = y + h * (0.66 + k * 0.09) + Math.sin(i / 34 + k) * 6; i ? ctx.lineTo(x + i, yy) : ctx.moveTo(x + i, yy); } ctx.stroke(); }
+    // camar
+    ctx.lineWidth = 3.5; for (const [gx, gy, gs] of [[0.2, 0.12, 16], [0.32, 0.2, 11]]) { ctx.beginPath(); ctx.moveTo(x + w * gx - gs, y + h * gy); ctx.quadraticCurveTo(x + w * gx - gs / 2, y + h * gy - gs * 0.6, x + w * gx, y + h * gy); ctx.quadraticCurveTo(x + w * gx + gs / 2, y + h * gy - gs * 0.6, x + w * gx + gs, y + h * gy); ctx.stroke(); }
+    ctx.restore();
+  },
+};
+
 const TEMPLATES = [
   // ===================================================================
   {
@@ -649,6 +803,378 @@ const TEMPLATES = [
       H.shell(ctx, 640, 1700, 70, '#fbe3d0', 30);
       H.text(ctx, EVENT.dateShort, 1130, 1440, { font: '400 54px Pacifico', color: 'rgba(150,100,50,.45)', align: 'right' });
       H.text(ctx, EVENT.group, 1130, 1490, { font: '700 24px Poppins', color: 'rgba(110,70,30,.6)', align: 'right' });
+    },
+  },
+  // ===================================================================
+  //  DOODLE: dua strip gaya coretan tangan (kiri terang, kanan papan tulis)
+  {
+    id: 'doodle', name: 'Doodle Sawarna', desc: 'Coretan tangan · 3 foto (2 lembar)',
+    w: 1200, h: 1800,
+    slots: (() => {
+      const s = [], ys = [176, 590, 1004], rl = [-1.6, 1.3, -1.1], rr = [1.2, -1.4, 1.5], xl = [62, 82, 58], xr = [72, 58, 80];
+      for (let k = 0; k < 3; k++) s.push({ x: xl[k], y: ys[k], w: 460, h: 345, i: k, rot: rl[k] });
+      for (let k = 0; k < 3; k++) s.push({ x: 600 + xr[k], y: ys[k], w: 460, h: 345, i: k, rot: rr[k] });
+      return s;
+    })(),
+    blue: '#2747b5', orange: '#ec7a2a', ink: '#141414', paper: '#f6f2ea', chalk: '#f2f0ea',
+    bg(ctx, W, Hh) {
+      const { blue, orange, ink, paper } = this, r = D.rng(11);
+      // ---- kiri: kertas berkotak, sebagian kotak diwarnai ----
+      ctx.fillStyle = paper; ctx.fillRect(0, 0, 600, Hh);
+      const cs = 75;
+      for (let y = 0; y < Hh; y += cs) for (let x = 0; x < 600; x += cs) {
+        const v = r();
+        if (v < 0.13) { ctx.fillStyle = blue; ctx.fillRect(x + 3, y + 3, cs - 6, cs - 6); }
+        else if (v < 0.22) { ctx.fillStyle = orange; ctx.fillRect(x + 3, y + 3, cs - 6, cs - 6); }
+      }
+      ctx.strokeStyle = 'rgba(20,20,20,.55)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      for (let x = cs; x < 600; x += cs) D.line(ctx, x, 0, x, Hh, 2.5, r);
+      for (let y = cs; y < Hh; y += cs) D.line(ctx, 0, y, 600, y, 2.5, r);
+      // ---- kanan: papan tulis hitam dengan noda kapur ----
+      ctx.fillStyle = '#161616'; ctx.fillRect(600, 0, 600, Hh);
+      const r2 = D.rng(5);
+      for (let k = 0; k < 140; k++) {
+        ctx.strokeStyle = `rgba(255,255,255,${0.015 + r2() * 0.04})`; ctx.lineWidth = 20 + r2() * 60;
+        const x = 600 + r2() * 600, y = r2() * Hh, a = r2() * Math.PI;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 120, y + Math.sin(a) * 60); ctx.stroke();
+      }
+      // ---- bingkai foto: kertas putih + garis tangan ----
+      for (const s of this.slots) {
+        H.rot(ctx, s.x + s.w / 2, s.y + s.h / 2, s.rot, () => {
+          ctx.fillStyle = '#fff'; ctx.fillRect(-s.w / 2 - 16, -s.h / 2 - 16, s.w + 32, s.h + 32);
+        });
+      }
+    },
+    fg(ctx, W, Hh) {
+      const { blue, orange, ink, chalk } = this, r = D.rng(3);
+      // garis bingkai foto
+      for (const s of this.slots) {
+        const dark = s.x >= 600;
+        H.rot(ctx, s.x + s.w / 2, s.y + s.h / 2, s.rot, () => {
+          ctx.strokeStyle = dark ? '#fff' : ink; ctx.lineWidth = dark ? 5 : 7; ctx.lineCap = 'round';
+          D.rect(ctx, -s.w / 2 - 16, -s.h / 2 - 16, s.w + 32, s.h + 32, 3, r);
+          if (!dark) { ctx.lineWidth = 3; D.rect(ctx, -s.w / 2, -s.h / 2, s.w, s.h, 1.5, r); }
+          else { ctx.lineWidth = 2.5; D.rect(ctx, -s.w / 2 - 9, -s.h / 2 - 9, s.w + 18, s.h + 18, 3, r); }
+        });
+      }
+
+      // =================== STRIP KIRI (terang) ===================
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 600, Hh); ctx.clip();
+      // lencana bulat kiri atas
+      D.badge(ctx, 92, 70, 78, ['PANTAI', 'SAWARNA'], '#fff', ink, r);
+      // sandal jepit di atas
+      D.sandal(ctx, 330, 82, 1, -18, orange, ink, r);
+      D.sandal(ctx, 445, 96, 1, 14, blue, ink, r);
+      // label di antara foto 1 & 2
+      D.tag(ctx, 548, 556, 'SUNSET CHASER', 'right', '#fff', ink, r);
+      // pohon kelapa doodle
+      D.coconut(ctx, 535, 975, 0.75, orange, ink, r);
+      // tanggal miring
+      H.rot(ctx, 98, 975, -12, () => {
+        ctx.fillStyle = ink; ctx.fillRect(-90, -38, 190, 70);
+        H.text(ctx, EVENT.dateShort, 5, 14, { font: '400 48px "Bebas Neue"', color: '#fff', align: 'center', ls: 3 });
+      });
+      // label foto 2 & 3
+      D.tag(ctx, 548, 1385, 'OMBAK & PASIR', 'right', '#fff', ink, r);
+      // gelembung awan + tulisan besar
+      ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = ink; ctx.lineWidth = 6;
+      D.cloud(ctx, 235, 1592, 215, 160, r); ctx.restore();
+      D.letters(ctx, "IT'S", 225, 1505, 50, blue, ink, r);
+      D.letters(ctx, 'SAWARNA', 232, 1597, 62, blue, ink, r);
+      D.letters(ctx, 'DAY!', 240, 1685, 70, blue, ink, r);
+      D.smiley(ctx, 62, 1700, 36, orange, ink);
+      // kepala doodle dengan kupluk oranye
+      D.head(ctx, 515, 1690, 0.68, orange, ink, r);
+      // ombak kecil coretan
+      ctx.strokeStyle = blue; ctx.lineWidth = 5; D.wave(ctx, 20, 1795, 560, 10, 70);
+      ctx.restore();
+
+      // =================== STRIP KANAN (papan tulis) ===================
+      ctx.save(); ctx.translate(600, 0); ctx.beginPath(); ctx.rect(0, 0, 600, Hh); ctx.clip();
+      H.text(ctx, EVENT.group.toUpperCase() + ',', 40, 72, { font: '400 30px "Special Elite"', color: chalk, maxW: 360 });
+      H.rot(ctx, 175, 118, -3, () => {
+        ctx.fillStyle = chalk; ctx.fillRect(-140, -32, 280, 60);
+        H.text(ctx, EVENT.date.toUpperCase(), 0, 14, { font: '400 40px "Bebas Neue"', color: '#161616', align: 'center', maxW: 260, ls: 1 });
+      });
+      D.badge(ctx, 520, 70, 70, ['TANJUNG', 'LAYAR'], 'rgba(0,0,0,0)', chalk, r, chalk);
+      // tulisan vertikal di sisi
+      H.rot(ctx, 30, 400, -90, () => H.text(ctx, 'PANTAI SAWARNA', 0, 10, { font: '400 30px "Bebas Neue"', color: chalk, align: 'center', ls: 4 }));
+      H.rot(ctx, 572, 400, 90, () => H.text(ctx, 'LEBAK · BANTEN', 0, 10, { font: '400 30px "Bebas Neue"', color: chalk, align: 'center', ls: 4 }));
+      // ledakan + papan selancar (garis kapur)
+      ctx.strokeStyle = chalk; ctx.lineWidth = 4;
+      D.burst(ctx, 470, 548, 62, 40, 11, '#161616', chalk, r);
+      D.surfboard(ctx, 120, 560, 1, -28, chalk, r);
+      // tahun besar bergaya garis
+      H.rot(ctx, 140, 1000, -6, () => {
+        H.text(ctx, String(EVENT.year), 0, 0, { font: '400 100px Anton', color: '#161616', align: 'center', stroke: chalk, sw: 3 });
+      });
+      // bola pantai
+      D.beachball(ctx, 520, 600 + 330, 50, chalk, r);
+      D.beachball(ctx, 505, 1385, 70, chalk, r);
+      // bawah: ledakan bicara + pemandangan kapur Tanjung Layar
+      ctx.save(); ctx.strokeStyle = chalk; ctx.lineWidth = 3;
+      D.sceneChalk(ctx, 0, 1430, 300, 370, chalk, r); ctx.restore();
+      D.burst(ctx, 420, 1615, 172, 140, 14, '#161616', chalk, r);
+      D.letters(ctx, "IT'S", 405, 1560, 36, '#161616', chalk, r, 3);
+      D.letters(ctx, 'SAWARNA', 420, 1628, 44, '#161616', chalk, r, 3);
+      D.letters(ctx, 'DAY!!', 428, 1690, 50, '#161616', chalk, r, 3);
+      ctx.restore();
+
+    },
+  },
+  // ===================================================================
+  //  TIKET PERTUNJUKAN: dua tiket teater merah, 4 foto
+  {
+    id: 'tiket', name: 'Tiket Pertunjukan', desc: 'Tiket teater merah · 4 foto (2 lembar)',
+    w: 1200, h: 1800,
+    slots: (() => { const s = []; for (const ox of [0, 600]) for (let k = 0; k < 4; k++) s.push({ x: ox + 72, y: 330 + k * 268, w: 456, h: 252, i: k }); return s; })(),
+    red: '#6d0f15', cream: '#f8ecdd',
+    bg(ctx, W, Hh) {
+      const { red, cream } = this;
+      ctx.fillStyle = red; ctx.fillRect(0, 0, W, Hh);
+      ctx.fillStyle = 'rgba(0,0,0,.12)'; for (let x = 0; x < W; x += 40) ctx.fillRect(x, 0, 18, Hh);
+      for (const ox of [0, 600]) {
+        ctx.save(); ctx.translate(ox, 0);
+        const x0 = 34, y0 = 40, w = 532, h = 1720;
+        ctx.fillStyle = cream; ctx.fillRect(x0, y0, w, h);
+        // gigitan tepi tiket (warna latar)
+        ctx.fillStyle = red;
+        for (let y = y0 + 70; y < y0 + h - 50; y += 46) for (const x of [x0, x0 + w]) { ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.fill(); }
+        for (const [x, y] of [[x0, y0], [x0 + w, y0], [x0, y0 + h], [x0 + w, y0 + h]]) { ctx.beginPath(); ctx.arc(x, y, 34, 0, 7); ctx.fill(); }
+        // garis tepi dalam
+        ctx.strokeStyle = red; ctx.lineWidth = 3; ctx.strokeRect(x0 + 26, y0 + 22, w - 52, h - 44);
+        ctx.lineWidth = 1.5; ctx.strokeRect(x0 + 34, y0 + 30, w - 68, h - 60);
+        // bintang & judul
+        const star = (cx, cy, r) => { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); };
+        star(300, 104, 20); star(268, 112, 11); star(332, 112, 11);
+        H.text(ctx, 'Sawarna Show', 300, 196, { font: '400 74px Lobster', color: red, align: 'center', maxW: 440 });
+        // tabel kursi
+        const ty = 222, tb = 318, L = 76, R = 524;
+        ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(L, ty); ctx.lineTo(R, ty); ctx.moveTo(L, tb - 6); ctx.lineTo(R, tb - 6);
+        ctx.moveTo(180, ty); ctx.lineTo(180, tb - 6); ctx.moveTo(282, ty); ctx.lineTo(282, tb - 6); ctx.moveTo(282, 270); ctx.lineTo(R, 270); ctx.stroke();
+        H.text(ctx, 'Baris', 128, 252, { font: '400 26px "DM Serif Display"', color: red, align: 'center' });
+        H.text(ctx, 'S1', 128, 302, { font: '400 46px "DM Serif Display"', color: red, align: 'center' });
+        H.text(ctx, 'Sesi', 231, 252, { font: '400 26px "DM Serif Display"', color: red, align: 'center' });
+        H.text(ctx, '0' + (ox ? 2 : 1), 231, 302, { font: '400 46px "DM Serif Display"', color: red, align: 'center' });
+        H.text(ctx, EVENT.date, 403, 258, { font: '400 28px "DM Serif Display"', color: red, align: 'center', maxW: 226 });
+        H.text(ctx, '17.30 WIB', 403, 302, { font: '400 30px "DM Serif Display"', color: red, align: 'center', ls: 2 });
+        // bingkai foto
+        for (let k = 0; k < 4; k++) { ctx.fillStyle = red; ctx.fillRect(66, 324 + k * 268, 468, 264); }
+        // kaki tiket
+        ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(L, 1408); ctx.lineTo(R, 1408); ctx.moveTo(L, 1462); ctx.lineTo(R, 1462); ctx.stroke();
+        H.text(ctx, 'SIMPAN MOMEN TERBAIK  ★  SIMPAN MOMEN TERBAIK', 300, 1446, { font: '400 30px "Bebas Neue"', color: red, align: 'center', maxW: 440, ls: 1 });
+        ctx.font = 'italic 900 92px "Playfair Display"'; const w1 = ctx.measureText('kkn').width;
+        ctx.font = '700 84px Poppins'; const w2 = ctx.measureText('sawarna.').width, sc = Math.min(1, 430 / (w1 + w2 + 6)), sx = 300 - (w1 + w2 + 6) * sc / 2;
+        ctx.save(); ctx.translate(sx, 1600); ctx.scale(sc, sc); ctx.fillStyle = red;
+        ctx.font = 'italic 900 92px "Playfair Display"'; ctx.fillText('kkn', 0, 0);
+        ctx.font = '700 84px Poppins'; ctx.fillText('sawarna.', w1 + 6, 0); ctx.restore();
+        H.text(ctx, 'Pantai Sawarna · Lebak, Banten', 300, 1665, { font: '400 24px Poppins', color: red, align: 'center' });
+        ctx.restore();
+      }
+    },
+    fg() {},
+  },
+
+  // ===================================================================
+  //  MAJALAH IKON: sampul majalah hijau-kuning, 2 foto
+  {
+    id: 'ikon', name: 'Majalah Ikon', desc: 'Sampul majalah hijau ceria · 2 foto',
+    w: 1200, h: 1800,
+    slots: [{ x: 50, y: 300, w: 1100, h: 730, i: 0 }, { x: 320, y: 1090, w: 560, h: 350, i: 1 }],
+    G: '#1f4f25', Y: '#f8d63a', bgc: '#5aaa58',
+    bg(ctx, W, Hh) {
+      ctx.fillStyle = this.bgc; ctx.fillRect(0, 0, W, Hh); H.grain(ctx, W, Hh, 0.04, 4);
+      const { G, Y } = this;
+      H.text(ctx, '•  KKN SAWARNA PRESENT  •', 600, 72, { font: '400 40px "DM Serif Display"', color: G, align: 'center', ls: 2 });
+      // label kiri
+      ['LIBURAN', 'KE PANTAI,', 'PULANGNYA', 'GOSONG?'].forEach((t, k) => {
+        ctx.font = '700 40px Poppins'; const w = ctx.measureText(t).width + 30;
+        ctx.fillStyle = Y; ctx.fillRect(18, 1098 + k * 66, Math.min(w, 290), 54);
+        H.text(ctx, t, 32, 1140 + k * 66, { font: '700 40px Poppins', color: G, maxW: 262 });
+      });
+      // label kanan
+      H.text(ctx, 'WARGA UJUNG', 1170, 1128, { font: 'italic 900 34px "Playfair Display"', color: Y, align: 'right' });
+      H.text(ctx, 'BANTEN', 1170, 1166, { font: 'italic 900 34px "Playfair Display"', color: Y, align: 'right' });
+      ctx.fillStyle = Y; ctx.fillRect(915, 1184, 255, 5);
+      H.text(ctx, 'PALING HITS', 1170, 1226, { font: '700 30px Poppins', color: Y, align: 'right' });
+      H.text(ctx, 'SE-SAWARNA', 1170, 1260, { font: '700 30px Poppins', color: Y, align: 'right' });
+      // kotak gambar karang
+      ctx.fillStyle = Y; ctx.fillRect(915, 1290, 270, 170);
+      ctx.save(); ctx.beginPath(); ctx.rect(915, 1290, 270, 170); ctx.clip();
+      H.sun(ctx, 1125, 1340, 28, '#e8692f', false); H.tanjung(ctx, 945, 1432, 150, G); H.waves(ctx, 915, 1428, 270, 40, 5, 60, G);
+      ctx.restore();
+      // pita judul bawah
+      ctx.fillStyle = Y; ctx.fillRect(400, 1500, 800, 110);
+      H.text(ctx, 'MADJALAH SAWARNA', 790, 1580, { font: 'italic 900 76px "Playfair Display"', color: G, align: 'center', maxW: 740 });
+      // label bawah kiri
+      [['OGAH PULANG', 1676], ['BETAH DI PANTAI', 1732]].forEach(([t, y]) => {
+        ctx.font = '700 32px Poppins'; const w = ctx.measureText(t).width + 26;
+        ctx.fillStyle = Y; ctx.fillRect(40, y - 38, w, 48); H.text(ctx, t, 53, y, { font: '700 32px Poppins', color: G });
+      });
+      H.barcode(ctx, 420, 1645, 420, 110, G, 3);
+      ['TREN:', 'BERGAYA', 'BANTEN'].forEach((t, k) => H.text(ctx, t, 1165, 1676 + k * 38, { font: 'italic 900 34px "Playfair Display"', color: G, align: 'right' }));
+    },
+    fg(ctx) {
+      const { G, Y } = this;
+      // perforasi tepi foto seperti perangko
+      for (const s of this.slots) {
+        ctx.fillStyle = this.bgc;
+        for (let x = s.x + 16; x < s.x + s.w; x += 30) for (const y of [s.y, s.y + s.h]) { ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); }
+        for (let y = s.y + 16; y < s.y + s.h; y += 30) for (const x of [s.x, s.x + s.w]) { ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); }
+      }
+      // judul menimpa tepi atas foto
+      H.text(ctx, 'Ikon Sawarna!', 600, 300, { font: '400 168px "Abril Fatface"', color: Y, align: 'center', stroke: G, sw: 6, shadow: [8, 9, G], maxW: 1110 });
+      H.sparkle(ctx, 492, 140, 26, Y);
+      // bunga di sudut foto besar
+      H.hibiscus(ctx, 62, 975, 80, '#e8692f', '#f5c518'); H.hibiscus(ctx, 120, 1040, 54, '#f39a3a', '#f5c518');
+      H.hibiscus(ctx, 1140, 950, 84, '#e8692f', '#f5c518'); H.hibiscus(ctx, 1080, 1018, 54, '#f39a3a', '#f5c518');
+      // pil "TAMPIL KECE"
+      ctx.save(); ctx.fillStyle = '#f3ecc6'; ctx.strokeStyle = G; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(600, 1040, 225, 62, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
+      H.text(ctx, 'TAMPIL KECE', 600, 1064, { font: '400 64px "Archivo Black"', color: Y, align: 'center', stroke: G, sw: 4, maxW: 400 });
+      // ledakan "ANAK PANTAI"
+      ctx.save(); ctx.fillStyle = Y; ctx.strokeStyle = G; ctx.lineWidth = 5; ctx.beginPath();
+      for (let i = 0; i < 32; i++) { const a = i * Math.PI / 16, rr = i % 2 ? 92 : 128; ctx.lineTo(200 + Math.cos(a) * rr, 1520 + Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      H.text(ctx, 'ANAK', 200, 1508, { font: '400 46px "DM Serif Display"', color: G, align: 'center' });
+      H.text(ctx, 'PANTAI', 200, 1556, { font: '400 46px "DM Serif Display"', color: G, align: 'center' });
+    },
+  },
+
+  // ===================================================================
+  //  KORAN "FOTO KITA": koran edisi khusus, 2 foto
+  {
+    id: 'fotokita', name: 'Koran Foto Kita', desc: 'Koran edisi khusus · 2 foto',
+    w: 1200, h: 1800,
+    slots: [{ x: 60, y: 440, w: 1080, h: 640, i: 0 }, { x: 60, y: 1235, w: 610, h: 470, i: 1 }],
+    bg(ctx, W, Hh) {
+      ctx.fillStyle = '#ecebe6'; ctx.fillRect(0, 0, W, Hh); H.grain(ctx, W, Hh, 0.05, 8);
+      const ink = '#2a2a2a';
+      ctx.fillStyle = ink; ctx.fillRect(60, 68, 400, 3); ctx.fillRect(740, 68, 400, 3);
+      for (const [cx, sym] of [[160, 360], [1040, 840]]) {
+        H.text(ctx, 'SPECIAL', cx, 122, { font: 'italic 900 34px "Playfair Display"', color: '#555', align: 'center' });
+        H.text(ctx, 'EDITION', cx, 158, { font: 'italic 900 34px "Playfair Display"', color: '#555', align: 'center' });
+        ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sym, 130, 18, 0, 7); ctx.stroke();
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(sym - Math.cos(a) * 10, 130 - Math.sin(a) * 10); ctx.lineTo(sym + Math.cos(a) * 10, 130 + Math.sin(a) * 10); ctx.stroke(); }
+      }
+      if (ASSETS.logo) { const lw = 280, lh = lw * ASSETS.logo.height / ASSETS.logo.width; ctx.drawImage(ASSETS.logo, 600 - lw / 2, 40, lw, lh); }
+      ctx.fillStyle = ink; ctx.fillRect(60, 204, 1080, 7); ctx.fillRect(60, 218, 1080, 2);
+      // judul tiga warna
+      const words = [['FOTO', '#c8321f'], ['KITA', '#151515'], ['SAWARNA', '#1d3a8a']];
+      ctx.font = '400 170px Anton'; const gap = 34, tw = words.reduce((a, [t]) => a + ctx.measureText(t).width, 0) + gap * 2, sc = Math.min(1, 1080 / tw);
+      ctx.save(); ctx.translate(600 - tw * sc / 2, 400); ctx.scale(sc, sc); let x = 0;
+      for (const [t, c] of words) { ctx.fillStyle = c; ctx.fillText(t, x, 0); x += ctx.measureText(t).width + gap; }
+      ctx.restore();
+      // kotak label
+      ctx.fillStyle = '#fff'; ctx.fillRect(60, 1120, 610, 78); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.strokeRect(60, 1120, 610, 78);
+      const parts = [['KAMU OMBAK', '#1d3a8a'], [' & ', '#222'], ['AKU PASIR', '#e09a16']];
+      ctx.font = '400 58px "Bebas Neue"'; const pw = parts.reduce((a, [t]) => a + ctx.measureText(t).width, 0), ps = Math.min(1, 570 / pw);
+      ctx.save(); ctx.translate(365 - pw * ps / 2, 1180); ctx.scale(ps, ps); let px = 0;
+      for (const [t, c] of parts) { ctx.fillStyle = c; ctx.fillText(t, px, 0); px += ctx.measureText(t).width; } ctx.restore();
+      // paragraf
+      H.para(ctx, 'Foto Kita Sawarna mengingatkan bahwa kenangan terbaik tidak harus sempurna. Kadang, foto yang sedikit berantakan justru jadi bukti kita benar-benar hadir: tertawa, mengejar ombak, dan menikmati senja bersama.',
+        715, 1118, 425, 40, '400 28px "DM Serif Display"', '#222');
+      // kotak "now playing"
+      ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.strokeRect(715, 1460, 425, 245);
+      const g = ctx.createLinearGradient(735, 0, 1120, 0); g.addColorStop(0, '#1d3a8a'); g.addColorStop(1, '#e8edf7');
+      ctx.fillStyle = g; ctx.fillRect(735, 1480, 385, 58);
+      H.text(ctx, 'NOW PLAYING:', 750, 1524, { font: '400 42px "Bebas Neue"', color: '#fff', ls: 1 });
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(1090, 1509, 20, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(1083, 1498); ctx.lineTo(1099, 1509); ctx.lineTo(1083, 1520); ctx.fill();
+      H.text(ctx, 'DEBUR OMBAK - KKN SAWARNA', 745, 1598, { font: '400 40px "Bebas Neue"', color: '#111', maxW: 370 });
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(765, 1656, 21, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#ecebe6'; ctx.lineWidth = 3; for (const [r0, a] of [[13, 0.5], [8, 0.45]]) { ctx.beginPath(); ctx.arc(765, 1666, r0, Math.PI + a, -a); ctx.stroke(); }
+      ctx.fillStyle = '#111'; let rr = 5;
+      for (let bx = 800; bx < 1120; bx += 11) { rr = (rr * 9301 + 49297) % 233280; const bh = 8 + (rr % 40); ctx.fillRect(bx, 1656 - bh / 2, 6, bh); }
+      ctx.fillStyle = ink; ctx.fillRect(60, 1735, 1080, 7); ctx.fillRect(60, 1749, 1080, 2);
+    },
+    fg(ctx) {
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 2;
+      for (const s of this.slots) ctx.strokeRect(s.x, s.y, s.w, s.h);
+      H.text(ctx, 'Ombak Tak Pernah Bohong', 600, 470, { font: '400 92px Lobster', color: '#fff', align: 'center', stroke: '#1d3a8a', sw: 4, maxW: 1100 });
+      H.starfish(ctx, 70, 1070, 120, '#f08a4b', 16);
+      H.shell(ctx, 1132, 1060, 120, '#f6c3a0', -24);
+    },
+  },
+
+  // ===================================================================
+  //  PERANGKO: perangko vintage, 1 foto (cocok dengan background "Sunburst Kuning")
+  {
+    id: 'perangko', name: 'Perangko Sawarna', desc: 'Perangko vintage · 1 foto',
+    w: 1200, h: 1800,
+    slots: [{ x: 600 - 278, y: 990 - 398, w: 556, h: 796, i: 0, rot: -2 }],
+    paper: '#e9e2d3',
+    stamps: [
+      { cx: 345, cy: 1090, w: 620, h: 840, rot: -12, frame: '#f2c632', inner: '#2f6b47', ray: '#3d7d55', ink: '#c9481f', title: 'Ombak', caption: 'TANJUNG LAYAR' },
+      { cx: 860, cy: 1130, w: 620, h: 840, rot: 11, frame: '#f2c632', inner: '#d2402b', ray: '#e0573a', ink: '#c9481f', title: 'Senja', caption: 'PASIR PUTIH' },
+      { cx: 600, cy: 990, w: 680, h: 920, rot: -2, frame: '#2747a8', inner: '#f6cf3a', ray: '#fadb63', ink: '#e8b21f', title: 'Pantai Sawarna', caption: '' },
+    ],
+    // satu perangko: kertas berlubang + bingkai + isi (digambar ke canvas sendiri lalu disimpan)
+    stampCanvas(st, scene) {
+      const c = document.createElement('canvas'); c.width = st.w; c.height = st.h; const x = c.getContext('2d');
+      x.fillStyle = '#f7f2e6'; x.fillRect(0, 0, st.w, st.h);
+      x.fillStyle = st.frame; x.fillRect(20, 20, st.w - 40, st.h - 40);
+      x.save(); x.beginPath(); x.rect(62, 62, st.w - 124, st.h - 124); x.clip();
+      x.fillStyle = st.inner; x.fillRect(0, 0, st.w, st.h);
+      H.rays(x, st.w / 2, st.h * 0.55, 36, [st.ray, st.inner], st.h, 0);
+      if (scene) { H.sun(x, st.w * 0.6, st.h * 0.5, st.w * 0.16, '#f7e7a0', false); H.tanjung(x, st.w * 0.22, st.h * 0.8, st.w * 0.5, 'rgba(20,15,15,.45)'); H.waves(x, 0, st.h * 0.8, st.w, st.h, 8, st.w / 3, 'rgba(20,15,15,.45)'); }
+      x.restore();
+      x.globalCompositeOperation = 'destination-out';
+      for (let px = 0; px <= st.w; px += 30) for (const py of [0, st.h]) { x.beginPath(); x.arc(px, py, 11, 0, 7); x.fill(); }
+      for (let py = 0; py <= st.h; py += 30) for (const px of [0, st.w]) { x.beginPath(); x.arc(px, py, 11, 0, 7); x.fill(); }
+      return c;
+    },
+    // ornamen di atas isi perangko (koordinat tengah perangko)
+    stampOverlay(ctx, st) {
+      const w = st.w, h = st.h, ix = w / 2 - 62, iy = h / 2 - 62;
+      ctx.save(); ctx.strokeStyle = '#f7f2e6'; ctx.lineWidth = 3; ctx.strokeRect(-w / 2 + 52, -h / 2 + 52, w - 104, h - 104);
+      // ukiran sudut
+      ctx.strokeStyle = st.ink; ctx.lineCap = 'round'; ctx.lineWidth = 7;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const cx = sx * (ix - 48), cy = sy * (iy - 48);
+        ctx.beginPath(); for (let t = 0; t < Math.PI * 3.2; t += 0.15) { const r = 4 + t * 6; const px = cx + sx * Math.cos(t) * r, py = cy + sy * Math.sin(t) * r; t ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(sx * ix, cy + sy * 30); ctx.quadraticCurveTo(sx * (ix - 10), sy * (iy - 140), sx * (ix - 4), sy * (iy - 200)); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + sx * 30, sy * iy); ctx.quadraticCurveTo(sx * (ix - 140), sy * (iy - 10), sx * (ix - 200), sy * (iy - 4)); ctx.stroke();
+      }
+      // tahun di pita atas
+      H.text(ctx, String(EVENT.year), -w / 2 + 92, -h / 2 + 48, { font: '400 24px "DM Serif Display"', color: '#fff', align: 'center' });
+      H.text(ctx, String(EVENT.year), w / 2 - 92, -h / 2 + 48, { font: '400 24px "DM Serif Display"', color: '#fff', align: 'center' });
+      // tulisan samping
+      for (const sx of [-1, 1]) H.rot(ctx, sx * (w / 2 - 41), 0, sx * 90, () => H.text(ctx, 'S A W A R N A', 0, 9, { font: '400 26px "DM Serif Display"', color: '#fff', align: 'center' }));
+      // judul atas
+      ctx.font = '400 40px "DM Serif Display"'; const tw = Math.min(w * 0.7, ctx.measureText(st.title).width + 60);
+      H.fillRR(ctx, -tw / 2, -h / 2 + 82, tw, 62, 31, st.frame, '#f7f2e6', 3);
+      H.text(ctx, st.title, 0, -h / 2 + 126, { font: '400 40px "DM Serif Display"', color: '#fff', align: 'center', maxW: tw - 30 });
+      // bunga kecil
+      ctx.strokeStyle = '#f29ac0'; ctx.lineWidth = 5;
+      for (const sx of [-1, 1]) { const fx = sx * (ix - 46), fy = iy - 120; for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(fx - Math.cos(a) * 16, fy - Math.sin(a) * 16); ctx.lineTo(fx + Math.cos(a) * 16, fy + Math.sin(a) * 16); ctx.stroke(); } }
+      // pita bawah
+      const cap = st.caption || (EVENT.group.toUpperCase() + ' ' + EVENT.year);
+      ctx.font = '400 30px "DM Serif Display"'; const bw = Math.min(w * 0.78, ctx.measureText(cap).width + 60);
+      ctx.fillStyle = st.frame; ctx.fillRect(-bw / 2, h / 2 - 140, bw, 58); ctx.strokeStyle = '#f7f2e6'; ctx.lineWidth = 3; ctx.strokeRect(-bw / 2 + 6, h / 2 - 134, bw - 12, 46);
+      H.text(ctx, cap, 0, h / 2 - 100, { font: '400 30px "DM Serif Display"', color: '#fff', align: 'center', maxW: bw - 30 });
+      ctx.restore();
+    },
+    bg(ctx, W, Hh) {
+      ctx.fillStyle = this.paper; ctx.fillRect(0, 0, W, Hh); H.grain(ctx, W, Hh, 0.06, 2);
+      ctx.strokeStyle = 'rgba(120,100,70,.08)'; ctx.lineWidth = 2;
+      for (let y = 20; y < Hh; y += 14) { ctx.beginPath(); ctx.moveTo(0, y); for (let x = 0; x <= W; x += 40) ctx.lineTo(x, y + Math.sin(x / 90 + y) * 3); ctx.stroke(); }
+      const green = '#1e4a30';
+      H.text(ctx, 'Salam dari', 600, 120, { font: '400 40px "DM Serif Display"', color: '#3a3a30', align: 'center' });
+      H.text(ctx, 'SAWARNA', 560, 320, { font: '400 200px "DM Serif Display"', color: green, align: 'center', maxW: 960 });
+      H.rot(ctx, 905, 345, -8, () => H.text(ctx, 'Banten', 0, 0, { font: '400 120px Pacifico', color: green, align: 'center', stroke: this.paper, sw: 5 }));
+      if (!this._cache) this._cache = this.stamps.map((st, k) => this.stampCanvas(st, k < 2));
+      this.stamps.forEach((st, k) => {
+        H.rot(ctx, st.cx, st.cy, st.rot, () => {
+          H.shadow(ctx, 16, 8, 'rgba(60,40,20,.3)'); ctx.drawImage(this._cache[k], -st.w / 2, -st.h / 2); H.noShadow(ctx);
+          if (k < 2) this.stampOverlay(ctx, st);
+        });
+      });
+      H.text(ctx, 'SUKSES SELALU KKN SAWARNA', 60, 1740, { font: '400 40px "Bebas Neue"', color: '#2a2a22', ls: 2 });
+      if (ASSETS.logo) { const lw = 200, lh = lw * ASSETS.logo.height / ASSETS.logo.width; ctx.drawImage(ASSETS.logo, 1140 - lw, 1752 - lh, lw, lh); }
+    },
+    fg(ctx) {
+      const st = this.stamps[2];
+      H.rot(ctx, st.cx, st.cy, st.rot, () => this.stampOverlay(ctx, st));
     },
   },
 ];

@@ -374,7 +374,9 @@ async function saveSession() {
   $('#qr-wait-msg').textContent = 'Menyimpan foto…';
   const body = { template: state.tpl.id, image: finalImage(), gif: state.gifBlob ? await blobToDataUrl(state.gifBlob) : null };
   const r = await fetch('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json(); if (!j.ok) throw new Error(j.error);
+  let j = null; try { j = await r.json(); } catch { /* bukan server photobooth */ }
+  if (!j) throw new Error('server photobooth tidak ditemukan');
+  if (!j.ok) throw new Error(j.error);
   state.saved = { sig, ...j };
   return state.saved;
 }
@@ -439,7 +441,7 @@ async function showQR() {
     $('#save-msg').textContent = '✅ Tersimpan di folder hasil/ (' + saved.id + ')';
   } catch (e) {
     console.error(e); $('#qr-wait').hidden = true; $('#qr-warn').hidden = false;
-    $('#qr-warn').textContent = '⚠ Gagal menyimpan: ' + e.message + '. Pastikan server (start.bat) sedang jalan.';
+    $('#qr-warn').textContent = '⚠ Gagal menyimpan: ' + e.message + '. QR hanya bisa dipakai kalau start.bat di laptop sedang jalan (jendela hitamnya jangan ditutup), lalu buka http://localhost:8080.';
   }
 }
 document.querySelectorAll('#qr-mode button').forEach((b) => b.onclick = () => {
@@ -468,6 +470,10 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') $('#qr-modal').hidden = true;
   if (e.code === 'Delete' && state.screen === 'result' && state.sel) removeSticker(state.sel);
 });
+
+// QR butuh server laptop (start.bat). Di hosting statis (mis. Cloudflare Pages) sembunyikan tombolnya.
+fetch('/api/info').then((r) => r.json()).then((j) => { if (!j || !('base' in j)) throw 0; })
+  .catch(() => { $('#btn-qr').hidden = true; $('#qr-off').hidden = false; });
 
 state.screen = 'home';
 init();

@@ -109,6 +109,14 @@ function bgSunburst(ctx, w, h) {
   [[0.08, 0.15, 0.04], [0.9, 0.2, 0.05], [0.15, 0.8, 0.035], [0.86, 0.78, 0.045]].forEach(([x, y, s]) => H.sparkle(ctx, w * x, h * y, h * s, '#fff'));
 }
 
+// Sinar kuning seperti latar perangko vintage (pasangan frame Perangko Sawarna)
+function bgYellowBurst(ctx, w, h) {
+  ctx.fillStyle = '#f6cf3a'; ctx.fillRect(0, 0, w, h);
+  H.rays(ctx, w / 2, h * 0.62, 40, ['#fadb63', '#f6cf3a'], Math.hypot(w, h), 0);
+  const rg = ctx.createRadialGradient(w / 2, h * 0.62, 0, w / 2, h * 0.62, h * 0.7); rg.addColorStop(0, 'rgba(255,250,215,.55)'); rg.addColorStop(1, 'rgba(255,250,215,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+}
+
 function bgBokeh(ctx, w, h) {
   const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1a1036'); g.addColorStop(1, '#3a1d4f');
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
@@ -151,6 +159,7 @@ const BACKGROUNDS = [
   { id: 'pantai', name: 'Pantai Siang', draw: bgDayBeach },
   { id: 'laut', name: 'Bawah Laut', draw: bgUnderwater },
   { id: 'retro', name: 'Retro', draw: bgSunburst },
+  { id: 'sunburst-kuning', name: 'Sunburst Kuning', draw: bgYellowBurst },
   { id: 'bokeh', name: 'Lampu Pesta', draw: bgBokeh },
   { id: 'putih', name: 'Polos Putih', draw: (c, w, h) => bgStudio(c, w, h, '#ffffff', '#dfe3e8') },
   { id: 'krem', name: 'Polos Krem', draw: (c, w, h) => bgStudio(c, w, h, '#fbf1de', '#e2cfa8') },

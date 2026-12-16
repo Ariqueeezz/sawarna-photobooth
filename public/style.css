@@ -192,3 +192,6 @@ select { font: 600 14px Poppins; padding: 10px 12px; border-radius: 12px; border
   body > *:not(#print-img) { display: none !important; }
   #print-img { display: block; width: 100%; height: 100vh; object-fit: contain; }
 }
+
+/* atribut hidden selalu menang atas display komponen */
+[hidden] { display: none !important; }

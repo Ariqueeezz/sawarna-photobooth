@@ -10,10 +10,12 @@ Aplikasi photobooth offline bertema Pantai Sawarna. Jalan di laptop sendiri (loc
 Hasil foto yang disimpan masuk ke folder `hasil/` (format JPG 1200×1800, siap cetak 4R).
 
 ## Fitur
-- 6 frame: Sawarna Times (koran), Breaking News (majalah retro), Sunset Squad (sunburst),
-  Strip Ombak (4 foto ×2 lembar), Kartu Pos (landscape), Polaroid Pantai
+- 11 frame: Sawarna Times (koran), Breaking News (majalah retro), Sunset Squad (sunburst),
+  Strip Ombak (4 foto ×2 lembar), Kartu Pos (landscape), Polaroid Pantai, Doodle Sawarna (coretan tangan,
+  3 foto ×2 lembar), Tiket Pertunjukan (tiket teater, 4 foto ×2 lembar), Majalah Ikon (2 foto),
+  Koran Foto Kita (2 foto), Perangko Sawarna (1 foto — paling pas dengan background "Sunburst Kuning")
 - Background virtual (latar di belakang orang diganti otomatis oleh AI, offline): Tirai Merah/Biru, Tirai Lampu,
-  Sunset Sawarna, Pantai Siang, Bawah Laut, Retro, Lampu Pesta, Polos (putih/krem/biru/pink/hitam), Blur,
+  Sunset Sawarna, Pantai Siang, Bawah Laut, Retro, Sunburst Kuning, Lampu Pesta, Polos (putih/krem/biru/pink/hitam), Blur,
   atau gambar sendiri
 - GIF otomatis: 5 detik terakhir sebelum tiap jepretan direkam, lalu digabung jadi GIF (diputar maju,
   berhenti sebentar di foto jepretan) dengan frame template yang sama seperti fotonya (stiker ikut)
